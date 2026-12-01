@@ -1,0 +1,14 @@
+# Yosys synthesis for IHP sg13cmos5l (spike-1 size check). @LIB@ / @SRC@ / @OUT@ are filled in by
+# scripts/synth_ihp.sh. Synthesis only: no placement, no buffering/resizing, no CTS.
+read_verilog -sv @SRC@/badman_sync.v @SRC@/badman_host_if.v @SRC@/badman_imem.v @SRC@/badman_regfile.v @SRC@/badman_core.v @SRC@/project.v
+hierarchy -check -top tt_um_badman_emulator
+synth -top tt_um_badman_emulator
+dfflibmap -liberty @LIB@
+abc -liberty @LIB@ -D 20000
+opt_clean -purge
+hilomap -singleton -hicell sg13cmos5l_tiehi L_HI -locell sg13cmos5l_tielo L_LO
+tee -o @OUT@/stat_hier.txt stat -liberty @LIB@
+flatten
+opt_clean -purge
+write_verilog -noattr @OUT@/badman_ihp.v
+tee -o @OUT@/stat_flat.txt stat -liberty @LIB@

@@ -94,15 +94,51 @@
 - The host mailbox costs ~200 cycles per register access over SPI. It's fine for UART at 115200 or I2C at
   ~340 kHz, but a byte-at-a-time handshake can't stream back-to-back at high rates. That needs a FIFO.
 
-**Next: Phase 5, Size check** (synthesis cell count vs the ~32K-cell budget).
+## Phase 5: Size check ✅ (2026-12-01)
+**Done**
+- `scripts/synth_ihp.sh` (+ `synth/synth_ihp.ys.in`, `synth/sta.tcl`): fetches the IHP **sg13cmos5l** stdcell liberty
+  (public IHP-Open-PDK, commit `e73adb40`) into `~/work/pdk`, synthesises with Yosys 0.71 + ABC, and runs OpenSTA.
+  Takes ~3 s. Output goes to `~/work/synth/out/`. Logged in `~/work/experiments.csv`. Decision D17.
+
+**Result (IHP sg13cmos5l, typ 1.20 V 25 °C, synthesis only):**
+| Block | Cells | Area µm² | Share |
+|---|---:|---:|---:|
+| `badman_imem` (128×16 flops + read mux) | 10,065 | 177,466 | **82 %** |
+| `badman_core` | 911 | 10,491 | 7 % |
+| `badman_regfile` | 893 | 16,088 | 7 % |
+| `badman_host_if` | 377 | 6,624 | 3 % |
+| `badman_sync` | 65 | 1,865 | 1 % |
+| **Total** | **12,311** | **212,534** | |
+
+- **Budget:** 12.3K of ~32K cells = **38 %**. By area, it's ~21 % of the 8×4 die (32 × 202×155 µm ≈ 1.0 mm², using the
+  template's tile size), or ~35 % of TT's default 60 % placement density. Room to spare for spike 2.
+- 2,343 flops, all `dfrbpq_1`. The library has no enable/sync-reset flops, so each needs extra mux/AOI logic.
+  That's why the generic Yosys count (8,707) understates IHP.
+- **Timing: not verified.** Pre-placement STA fails (slow corner WNS −29.7 ns), because nets are unbuffered. A PC bit
+  drives 661 loads (the imem read mux). The high-fanout stages are 42 of the 49.5 ns. The remaining logic is ~7 ns, so
+  20 ns looks plausible once buffered, but that's an estimate.
+
+**Problems hit**
+- The IHP PDK isn't in the container (only sky130 in `~/.ciel`). Per your choice I fetched only the sg13cmos5l liberty files.
+- The first count was inflated by 2,343 per-flop tie cells (`hilomap` without `-singleton`). Fixed.
+
+**Not done**
+- No full place-and-route, so no GDS, precheck or real timing. TT's IHP flow is tt-gds-action@ttihp27a with
+  LibreLane 3.1.0.dev4. That needs the full sg13cmos5l PDK (on the host or in `~/work/pdk`) and a matching loadout.
+- No gate-level simulation yet (needs the hardened netlist).
+
+**Suggested next steps**
+1. Get the real flow running (LibreLane 3.1.0.dev4 + full sg13cmos5l PDK) to get GDS, timing and precheck.
+2. Mutation check of the test suite (still no RTL bugs found).
+3. Spike-2 decisions, now with data: imem is 82 % of the design. Options: latches, an SRAM macro (`sg13cmos5l_sram`
+   exists in the PDK), or smaller/shared program storage across several PIO-style engines.
 
 ## Open questions for spike 2
 _Note: the user specified this list in a Claude Code prompt (2026-12-01); Claude added it to this file._
 1. Program memory in flip-flops (128×16) is likely the biggest block. Check it in phase 5.
+   **Phase 5 answer:** yes. 10,065 of 12,311 cells (82 %).
 2. A single core can't do full-duplex UART or two protocols at once. This is the main flexibility gap,
    and multiple PIO-style state machines (D2) are the candidate fix.
 3. The SPI loader permanently uses ui[7:5] and uo[7]. Consider sharing those pins with protocols while
    the core runs.
 
-## Phase 4: Protocols (UART, SPI, I2C programs + standards-based checkers) ⏳
-## Phase 5: Size check (synthesis cell count vs ~32K budget) ⏳

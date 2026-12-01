@@ -148,3 +148,18 @@ the second half of a bad (low) stop bit was taken as a new start bit, and a phan
 **Observation:** the I2C master needed separate copies of the "clock one bit" sequence for write, read, ack and
 START/STOP, and is 74 of 128 words. A CALL/RET with even a 1-entry return register would shrink it a lot.
 **Decision for spike 1:** keep the ISA as specified; it fits. **Spike 2 candidate**, together with D2's PIO idea.
+
+## D17: Size check = Yosys + ABC synthesis against IHP sg13cmos5l liberty, no full flow (phase "Size check")
+
+**Chosen:** `scripts/synth_ihp.sh` downloads the public sg13cmos5l standard-cell liberty (IHP-Open-PDK commit
+`e73adb40`, typ 1.20 V 25 °C and slow 1.08 V 125 °C) into `~/work/pdk`, synthesises with Yosys 0.71 (`synth`,
+`dfflibmap`, `abc -D 20000`, a single shared tie cell), and runs OpenSTA as a logic-depth sanity check. The user chose
+this over a host-side PDK install, and asked for sg13cmos5l specifically (it's in the public repo, so sg13g2 wasn't
+needed).
+**Rejected:**
+- *sky130 via the installed LibreLane/PDK:* wrong process. The user ruled it out.
+- *Technology-independent Yosys count only:* 8,707 generic cells understates IHP. The library has no
+  enable/sync-reset flops, so each flop expands into a flop plus logic (12.3K real cells vs 8.7K generic).
+- *Full LibreLane IHP flow:* the IHP PDK isn't installed in `~/.ciel` (read-only here). That's for later (host side).
+**Caveats:** cell count and area are pre-placement (no buffers, CTS or fill). Timing from this netlist isn't
+meaningful, because high-fanout nets are unbuffered.
