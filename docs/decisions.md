@@ -116,3 +116,35 @@ template warns against, before we have any timing data.
 **Chosen:** opcode F, ALU fns 11–15 and condition codes 5–15 do nothing (cc 5–15 never jump).
 **Rejected:** a trap or halt on an illegal instruction (more logic and more host protocol for a spike).
 Tests check the NOP behaviour, so a future ISA extension knows what old programs rely on.
+
+## D13: Protocol programs talk to the host through a register mailbox (phase "Protocols")
+
+**Chosen:** each example uses `r0` as a command/valid flag with a strict handshake. The host writes `r0` only when
+it reads 0, and the program writes it only when it was non-zero (TX/SPI/I2C), or sets it to 1 to say "data ready" (RX).
+Parameters (baud, etc.) go in other registers before RUN. Because the two sides never write the same register in
+the same window, the "host wins" collision rule (D7) never comes into play.
+**Rejected:** a separate hardware FIFO or doorbell (more area, see D7), and hard-coding the baud in the program.
+Runtime-set baud shows the flexibility: the same binary ran at 115200 and 1 Mbaud in the tests.
+
+## D14: Protocol checkers are independent models written from the standards and checked themselves
+
+**Chosen:** `test/proto_models.py` has a UART 8N1 decoder, an SPI mode-0 slave and an I2C wired-AND bus plus
+EEPROM-like slave plus a timing checker (UM10204 Fast-mode limits). They were written from the protocol definitions,
+without reading `src/`. The checkers are tested too: pytest unit tests for the UART decoder (bad stop bit, 1-cycle
+jitter), and a cocotb negative test that runs I2C too fast and requires the checker to report tLOW/tHIGH/fSCL.
+**Rejected:** using cocotbext-uart/-spi/-i2c. That's less code, but they're another dependency, and their I2C
+models don't check UM10204 timing. It's also harder to argue independence in the verification write-up when we
+can't explain every line. Revisit for the final version, as a *second* opinion next to our models.
+
+## D15: UART RX: false-start rejection and wait-for-idle after a framing error
+
+**Chosen:** the start bit is re-checked in its middle, and after a framing error the program waits for the line
+to go high before hunting for the next start bit. The second point was found by the framing-error test: without it,
+the second half of a bad (low) stop bit was taken as a new start bit, and a phantom 0xFF byte was received.
+**Rejected:** majority-of-3 sampling per bit (costs ~4 instructions per bit, and the line is synchronised anyway).
+
+## D16: No CALL/RET in spike 1; programs duplicate code instead
+
+**Observation:** the I2C master needed separate copies of the "clock one bit" sequence for write, read, ack and
+START/STOP, and is 74 of 128 words. A CALL/RET with even a 1-entry return register would shrink it a lot.
+**Decision for spike 1:** keep the ISA as specified; it fits. **Spike 2 candidate**, together with D2's PIO idea.

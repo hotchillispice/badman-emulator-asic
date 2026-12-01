@@ -66,3 +66,9 @@ def test_imem_overflow():
     with pytest.raises(AsmError):
         assemble("NOP\n" * 129)
     assert len(assemble("NOP\n" * 128)) == 128
+
+
+def test_defines_override_equ():
+    src = ".equ N, 5\nWAIT N\n"
+    assert assemble(src) == [0x7005]
+    assert assemble(src, {"N": 9}) == [0x7009]

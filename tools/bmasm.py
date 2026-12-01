@@ -4,7 +4,8 @@
 ISA reference: docs/architecture.md.  Syntax summary:
 
     ; comment            (also //)
-    .equ NAME, expr      define a constant (expr may use earlier constants and labels)
+    .equ NAME, expr      define a constant (expr may use earlier constants and labels).
+                         A value passed in `defines` / -D overrides the .equ (used for tuning).
     .word expr           emit a raw 16-bit word
     label:               labels may share a line with an instruction
     LDI   r1, 0x41       numbers: 123, 0x7B, 0b1111011, 'A'; expressions: BIT/2-3, (1<<4)|2
@@ -112,6 +113,7 @@ def assemble(src: str, defines: dict[str, int] | None = None) -> list[int]:
 
 def assemble_with_listing(src: str, defines: dict[str, int] | None = None):
     syms: dict[str, int] = dict(defines or {})
+    predefined = set(syms)
     stmts = []  # (lineno, text, mnemonic, operands, addr)
 
     # pass 1: labels, .equ, addresses
@@ -138,7 +140,8 @@ def assemble_with_listing(src: str, defines: dict[str, int] | None = None):
             if len(ops) != 2:
                 raise AsmError(f"line {lineno}: .equ NAME, expr")
             try:
-                syms[ops[0]] = _eval(ops[1], syms)
+                if ops[0] not in predefined:
+                    syms[ops[0]] = _eval(ops[1], syms)
             except AsmError as e:
                 raise AsmError(f"line {lineno}: {e}") from None
             continue

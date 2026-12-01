@@ -147,3 +147,5 @@ MOSI = out 2, CS_N = out 3, MISO = in 1. I2C: SCL = uio pin 8, SDA = uio pin 9
   or `from bmasm import assemble` in Python.
 - **Tests:** `scripts/env.sh make -C test` (cocotb, through the real pins only), and
   `scripts/env.sh python -m pytest test/test_asm.py` (assembler encodings).
+- **Example programs:** `examples/uart_tx.s`, `uart_rx.s`, `spi_master.s`, `i2c_master.s`. Each header lists its
+  pins, mailbox registers and timing. Protocol tests: `test/test_uart.py`, `test_spi.py`, `test_i2c.py`.
