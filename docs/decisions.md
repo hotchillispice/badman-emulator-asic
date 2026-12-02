@@ -163,3 +163,19 @@ needed).
 - *Full LibreLane IHP flow:* the IHP PDK isn't installed in `~/.ciel` (read-only here). That's for later (host side).
 **Caveats:** cell count and area are pre-placement (no buffers, CTS or fill). Timing from this netlist isn't
 meaningful, because high-fanout nets are unbuffered.
+
+## D18: Reproduce TT's GDS/precheck/GL CI locally instead of waiting for GitHub (phase "TT checks")
+
+**Chosen:** run the same steps as `tt-gds-action@ttihp27a`, with the same versions, inside the container:
+`tt_tool.py --check-docs` / `--create-user-config` (tt-support-tools main @01145c35, Python 3.11) → LibreLane
+**3.1.0.dev4** (Nix loadout `~/.ll/3.1.0.dev4`) with `--pdk ihp-sg13cmos5l` and PDK `89d42ee6` (ciel, in
+`~/work/pdk`) → the post-harden bookkeeping that `tt_tool --harden` does (`~/work/tt/post_harden.py`) →
+`tt_tool.py --create-tt-submission` → `precheck.py` in its pinned nix-shell → `GATES=yes make` with the
+`.nl.v` netlist.
+**Deviations from CI** (none of them change the layout):
+- LibreLane runs from the Nix loadout instead of `pip install librelane==3.1.0.dev4` + `--dockerized` (no Docker here).
+- The run lives in `~/work/designs/badman-tt/src/runs/tt-cmos5l-spike1-r1`, with `runs/wokwi` symlinked to it (CLAUDE.md:
+  never reuse a run tag, so the run isn't literally called `wokwi`).
+- `commit_id.json` has `workflow_url` = "local run".
+**Rejected:** pushing to GitHub to let CI do it. The user pushes from the host, and asked for everything to be green
+before pushing.

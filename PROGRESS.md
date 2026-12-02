@@ -133,6 +133,50 @@
 3. Spike-2 decisions, now with data: imem is 82 % of the design. Options: latches, an SRAM macro (`sg13cmos5l_sram`
    exists in the PDK), or smaller/shared program storage across several PIO-style engines.
 
+## Phase 6: Tiny Tapeout checks ✅ (2026-12-02)
+**Done**
+- `docs/info.md`: How it works / How to test / External hardware, written from architecture.md. `info.yaml` already had
+  title, description, language, clock and pinout (phase 3); the author is yours.
+- Reproduced TT's CI locally with the same versions (D18): tt-support-tools main @01145c35, LibreLane 3.1.0.dev4, PDK
+  ihp-sg13cmos5l @89d42ee6.
+
+**Results**
+| Check | Result |
+|---|---|
+| `tt_tool --check-docs` | ✅ passed |
+| `tt_tool --create-user-config` (incl. port check) | ✅ |
+| RTL tests, Python 3.11 + `cocotb_tools.check_results` (as test.yaml) | ✅ 38/38 |
+| LibreLane hardening (72 min) | ✅ exit 0 |
+| Timing @ 50 MHz, all 3 corners | ✅ setup WNS +0.37 ns (slow 1.08 V 125 °C), hold WNS +0.11 ns (fast); TNS 0 |
+| Magic DRC / LVS / antenna / routing DRC | ✅ 0 / 0 / 0 / 0 |
+| Max cap / max slew (electrical, not checked by precheck) | ⚠️ 45 / 5 violations on resizer fanout buffers (≤30 % over 0.3 pF) |
+| `tt_tool --create-tt-submission` | ✅ |
+| TT precheck (tt-support-tools precheck.py, PDK 89d42ee6, pinned KLayout/Magic) | ✅ **passed**: all 10 checks, incl. KLayout SG13CMOS5L DRC (0 errors, 33 rule groups), pin, boundary, layer, cell-name, Verilog checks. Took 52 min single-threaded |
+| Gate-level tests on the final `.nl.v` (as gl_test) | ✅ 38/38, `check_results` OK, 971 s |
+
+- The GDS that precheck checked and the netlist that GL tested are byte-identical to `final/` (md5 checked).
+- Size after P&R: 17,597 cells excluding fill/tap (2,343 flops, 3,517 buffers, 2,365 hold-delay cells), 25.7 % utilisation,
+  1.21 mm² core, 8.9 mW total power (typ).
+- Artefacts (container paths): GDS `~/work/designs/badman-tt/tt_submission/tt_um_badman_emulator.gds`; render
+  `~/work/designs/badman-tt/gds_render_q.png` (pngquant, as CI does) and `gds_render_preview.png` (2400 px); precheck
+  reports `~/work/designs/badman-tt/precheck_reports/`; LibreLane run `~/work/designs/badman-tt/src/runs/tt-cmos5l-spike1-r1/`.
+
+**Problems hit and fixed (environment only, no design changes)**
+- `tt_tool --harden` needs Docker. Ran the identical LibreLane command from a Nix loadout instead.
+- tt-support-tools needs Python 3.11 (numpy 1.26.4 has no 3.13 wheels). Its pip wheels also needed libstdc++, expat and cairo from Nix
+  (`~/work/tt/ttpy` wrapper).
+- precheck needs a TT-submission layout (`info.yaml` above `tt_submission/`) and the `PDK` env var. Without it, it
+  silently looks for sky130 files.
+
+**Ready to push.** Repo changes this phase: `docs/info.md`, `PROGRESS.md`, `docs/decisions.md` (D18), `.gitignore`. No RTL,
+test or flow-config changes were needed, so CI should reproduce these results.
+
+**Watch-outs for CI**
+- Slow-corner setup margin is only 0.37 ns at 50 MHz. Don't raise `clock_hz` without re-hardening. ~60 MHz won't close as-is.
+- The precheck's KLayout DRC is single-threaded (TT's `thr=1`): 52 min here, ~47 of them in "connectivity setup". Expect a long precheck job in CI.
+- Max-cap/slew warnings will show in the GDS summary. They don't block precheck, but they're worth fixing in spike 2
+  (e.g. stricter `DESIGN_REPAIR_MAX_CAP_PCT`, or restructuring imem fanout).
+
 ## Open questions for spike 2
 _Note: the user specified this list in a Claude Code prompt (2026-12-01); Claude added it to this file._
 1. Program memory in flip-flops (128×16) is likely the biggest block. Check it in phase 5.
